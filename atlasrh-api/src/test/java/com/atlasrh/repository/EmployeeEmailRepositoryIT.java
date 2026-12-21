@@ -1,0 +1,56 @@
+package com.atlasrh.repository;
+
+import com.atlasrh.entity.Department;
+import com.atlasrh.entity.Employee;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+
+import java.time.LocalDate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest
+class EmployeeEmailRepositoryIT {
+
+    @Autowired
+    private TestEntityManager entityManager;
+
+    @Autowired
+    private EmployeeRepository employeeRepository;
+
+    private Employee employee;
+
+    @BeforeEach
+    void setUp() {
+        Department department = entityManager.persist(Department.builder().name("Informatique").build());
+        employee = entityManager.persistAndFlush(Employee.builder()
+                .matricule("EMP001")
+                .firstName("Sara")
+                .lastName("Alami")
+                .email("sara.alami@example.com")
+                .position("Développeuse")
+                .hireDate(LocalDate.of(2022, 5, 10))
+                .department(department)
+                .build());
+        entityManager.clear();
+    }
+
+    @Test
+    @DisplayName("Retrouver le bon employé par son e-mail")
+    void findByEmail_shouldReturnMatchingEmployee() {
+        Employee found = employeeRepository.findByEmail(employee.getEmail()).orElseThrow();
+
+        assertThat(found.getId()).isEqualTo(employee.getId());
+        assertThat(found.getEmail()).isEqualTo(employee.getEmail());
+    }
+
+    @Test
+    @DisplayName("Retourner un résultat vide pour un e-mail inconnu")
+    void findByEmail_shouldReturnEmptyForUnknownEmail() {
+        assertThat(employeeRepository.findByEmail("unknown@example.com")).isEmpty();
+    }
+}
