@@ -30,6 +30,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 public class EmployeeServiceImplTest {
 
+
     @Mock
     private EmployeeRepository employeeRepository;
 
@@ -81,12 +82,12 @@ public class EmployeeServiceImplTest {
     }
 
     @Test
-    public void shouldCreateEmplyeeSuccessfully() {
+    public void shouldCreateEmployeeSuccessfully() {
 
         when(employeeRepository.existsByMatricule("EMP001")).thenReturn(false);
-        when(employeeRepository.existsByEmail("ahmed.alami@atlasrh.com")).thenReturn(true);
-        when(employeeRepository.findById(1L)).thenReturn(Optional.of(employee));
+        when(departmentRepository.findById(1L)).thenReturn(Optional.of(department));
         when(employeeMapper.toEntity(requestDTO)).thenReturn(employee);
+        when(employeeRepository.save(employee)).thenReturn(employee);
         when(employeeMapper.toResponseDTO(employee)).thenReturn(responseDTO);
 
 

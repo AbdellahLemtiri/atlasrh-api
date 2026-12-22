@@ -137,6 +137,7 @@ class ContractServiceImplTest {
         verify(contractRepository, times(1)).save(contract);
     }
 
+
     @Test
     @DisplayName("Devrait refuser de clôturer un contrat déjà inactif")
     void shouldThrowBusinessExceptionWhenTerminatingAlreadyInactiveContract() {
