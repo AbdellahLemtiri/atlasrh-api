@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -139,11 +140,11 @@ class AtlasRhIntegrationTest {
         Long requestId = extractId(leaveResult);
 
         LeaveDecisionRequestDTO decisionDto = new LeaveDecisionRequestDTO();
-        decisionDto.setManagerId(managerId);
         decisionDto.setStatus(LeaveStatus.APPROUVEE);
         decisionDto.setComment("Bon congé");
 
         mockMvc.perform(patch("/api/manager/leave-requests/{requestId}/decision", requestId)
+                        .principal(new UsernamePasswordAuthenticationToken("nadia.mansouri@atlasrh.com", null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(decisionDto)))
                 .andExpect(status().isOk())
