@@ -2,6 +2,7 @@ package com.atlasrh.service.impl;
 
 import com.atlasrh.dto.request.LeaveDecisionRequestDTO;
 import com.atlasrh.dto.response.LeaveRequestResponseDTO;
+import com.atlasrh.entity.Employee;
 import com.atlasrh.entity.LeaveRequest;
 import com.atlasrh.entity.enums.LeaveStatus;
 import com.atlasrh.exception.BusinessException;
@@ -11,6 +12,7 @@ import com.atlasrh.repository.EmployeeRepository;
 import com.atlasrh.repository.LeaveRequestRepository;
 import com.atlasrh.service.ManagerService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,7 +21,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 @Transactional
-public class ManagerServiceImpl  {
+public class ManagerServiceImpl implements ManagerService {
 
     private final LeaveRequestRepository leaveRequestRepository;
     private final EmployeeRepository employeeRepository;
@@ -27,11 +29,10 @@ public class ManagerServiceImpl  {
 
 
 
+    @Override
     @Transactional(readOnly = true)
-    public List<LeaveRequestResponseDTO> getPendingRequestsByManager(Long managerId) {
-        if (!employeeRepository.existsById(managerId)) {
-            throw new ResourceNotFoundException("Manager introuvable avec l'id : " + managerId);
-        }
+    public List<LeaveRequestResponseDTO> getPendingRequestsByManager(String managerEmail) {
+        Long managerId = findConnectedManager(managerEmail).getId();
         List<LeaveRequest> pendingRequests = leaveRequestRepository.findByEmployeeManagerIdAndStatus(
                 managerId,
                 LeaveStatus.EN_ATTENTE
@@ -40,17 +41,20 @@ public class ManagerServiceImpl  {
     }
 
 
-    public LeaveRequestResponseDTO processLeaveDecision(Long requestId, LeaveDecisionRequestDTO dto) {
+    @Override
+    public LeaveRequestResponseDTO processLeaveDecision(Long requestId, String managerEmail, LeaveDecisionRequestDTO dto) {
+        Long managerId = findConnectedManager(managerEmail).getId();
         LeaveRequest request = leaveRequestRepository.findById(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Demande de congé introuvable avec l'id : " + requestId));
 
-        if (request.getStatus() != LeaveStatus.EN_ATTENTE) {
-            throw new BusinessException("Impossible de traiter une demande qui n'est pas au statut EN_ATTENTE");
+        //lien avec l'équipe est vérifié avant les autre règle
+        Employee directManager = request.getEmployee().getManager();
+        if (directManager == null || !directManager.getId().equals(managerId)) {
+            throw new AccessDeniedException("Vous n'êtes pas autorisé à traiter les demandes de cet employé");
         }
 
-        if (request.getEmployee().getManager() == null ||
-                !request.getEmployee().getManager().getId().equals(dto.getManagerId())) {
-            throw new BusinessException("Vous n'êtes pas autorisé à valider les demandes de cet employé");
+        if (request.getStatus() != LeaveStatus.EN_ATTENTE) {
+            throw new BusinessException("Impossible de traiter une demande qui n'est pas au statut EN_ATTENTE");
         }
 
         if (dto.getStatus() == LeaveStatus.REFUSEE) {
@@ -83,5 +87,10 @@ public class ManagerServiceImpl  {
 
         LeaveRequest updated = leaveRequestRepository.save(request);
         return leaveRequestMapper.toResponseDTO(updated);
+    }
+
+    private Employee findConnectedManager(String email) {
+        return employeeRepository.findByEmail(email)
+                .orElseThrow(() -> new AccessDeniedException("Accès refusé"));
     }
 }

@@ -6,6 +6,6 @@ import com.atlasrh.dto.response.LeaveRequestResponseDTO;
 import java.util.List;
 
 public interface ManagerService {
-    List<LeaveRequestResponseDTO> getPendingRequestByManager(Long managerId);
-    LeaveRequestResponseDTO processLeaveDecision(Long requestId , LeaveDecisionRequestDTO leaveDecisionRequestDTO);
+    List<LeaveRequestResponseDTO> getPendingRequestsByManager(String managerEmail);
+    LeaveRequestResponseDTO processLeaveDecision(Long requestId, String managerEmail, LeaveDecisionRequestDTO dto);
 }

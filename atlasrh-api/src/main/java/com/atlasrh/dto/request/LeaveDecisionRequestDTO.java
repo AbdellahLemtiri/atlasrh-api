@@ -9,9 +9,6 @@ import lombok.Setter;
 @Setter
 public class LeaveDecisionRequestDTO {
 
-    @NotNull(message = "L'identifiant du manager est obligatoire")
-    private Long managerId;
-
     @NotNull(message = "Le statut de décision est obligatoire (APPROUVEE ou REFUSEE)")
     private LeaveStatus status;
 
