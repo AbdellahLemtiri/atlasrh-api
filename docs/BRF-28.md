@@ -4,16 +4,15 @@ From atlasrh-api run `bash mvnw -B clean verify` on Java 17. Surefire discovers 
 
 ## Integration dependencies
 
-- The production login service requires a JwtService implementation. Only its generation contract is present on main at 7d03cc3. PortalSecurityTest mocks issuance and uses real signed tokens with an ephemeral key for verification.
-- Confirm the issuer supplies sub (email), id (positive numeric employee ID), role (RH, MANAGER or EMPLOYE) and exp. Configure the shared Base64 HMAC key privately via ATLASRH_JWT_SECRET. Without a key, the filter cannot authenticate bearer requests.
+- Login and JwtFilter share JwtServiceImpl. Configure JWT_SECRET privately with a random key of at least 32 characters. JWT_EXPIRATION_MS defaults to one hour. Tokens require sub, employeeId, role and exp.
 - Manager lookups use the signed email. Employee paths must match the signed employee ID. Cancellation also checks the stored owner and pending status before writing.
-- Hibernate creates the H2 test tables. The PostgreSQL Liquibase changelog still needs role and password_hash before deployment.
+- Hibernate creates the H2 test tables. BRF-8 adds role and password_hash through Liquibase on PostgreSQL. See [demo instructions](DEMO.md).
 - See [CI setup](../ci/README.md) for the agent, credentials and webhook. Successful syntax validation does not exercise a live Quality Gate.
 
-## December 24 local run
+## Local integration run
 
-Maven verified 59 tests with zero failures, errors or skips. Jenkins validated the pipeline syntax. The agent image reached Jenkins (HTTP 200) and SonarQube (UP). No live gate was run.
+Java 17 and the Maven wrapper completed clean verify with 68 tests, zero failures, errors or skips. The portal login test uses the production JWT issuer. This local run does not establish a Jenkins Quality Gate result.
 
-- JaCoCo instruction coverage 1799/2065 (87.12%)
-- JaCoCo branch coverage 91/132 (68.94%)
-- JaCoCo line coverage 318/350 (90.86%)
+- JaCoCo line coverage 384/416 (92.31%)
+- JaCoCo instruction coverage 2006/2272 (88.29%)
+- JaCoCo branch coverage 115/156 (73.72%)

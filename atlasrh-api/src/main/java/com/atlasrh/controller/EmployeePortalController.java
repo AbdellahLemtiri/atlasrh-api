@@ -1,6 +1,6 @@
 package com.atlasrh.controller;
 
-import com.atlasrh.security.EmployeePrincipal;
+import com.atlasrh.security.JwtClaims;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.atlasrh.dto.request.LeaveRequestCreateDTO;
 import com.atlasrh.dto.response.EmployeeSeniorityResponseDTO;
@@ -48,10 +48,10 @@ public class EmployeePortalController {
     @PatchMapping("/leave-requests/{requestId}/cancel")
     @Operation(summary = "Annuler une demande de congé en attente")
     public ResponseEntity<LeaveRequestResponseDTO> cancelRequest(
-            @AuthenticationPrincipal EmployeePrincipal principal,
+            @AuthenticationPrincipal JwtClaims principal,
             @PathVariable Long requestId
     ) {
-        return ResponseEntity.ok(employeeLeaveService.cancelLeaveRequest(principal.id(), requestId));
+        return ResponseEntity.ok(employeeLeaveService.cancelLeaveRequest(principal.employeeId(), requestId));
     }
 
     @GetMapping("/leave-balances")

@@ -26,11 +26,11 @@ Java 17 et Spring Boot portent l’application. MapStruct transforme les entité
 4. En cas de succès, le service appelle `JwtService.generateToken`. La réponse prévue contient token et type Bearer.
 5. Le client transmet ensuite `Authorization: Bearer <jeton>`. Dans Swagger, cliquer sur **Authorize** et coller uniquement le jeton.
 
-**Limite actuelle** — La branche récupérée contient le contrat JwtService. Abdellah doit fournir la signature de production et confirmer la durée de validité. Les tests utilisent une clé temporaire et simulent uniquement l’émission. La fenêtre Authorize a été vérifiée dans Firefox avec une valeur de test. Cela ne prouve pas une connexion réelle en production.
+Sur la branche d’intégration, JwtServiceImpl signe les jetons avec la clé JWT_SECRET. Leur durée par défaut est d’une heure. Le test de connexion utilise le vrai service, puis transmet le jeton reçu pour annuler une demande. La fenêtre Authorize a été vérifiée séparément dans Firefox avec une valeur de test.
 
 ## 4. Chaîne de sécurité et droits
 
-JwtFilter intervient avant UsernamePasswordAuthenticationFilter. Il vérifie la signature et la date d’expiration, puis lit l’e-mail dans sub, l’identifiant dans id et le rôle dans role. Un jeton sans expiration est refusé. Le filtre crée un EmployeePrincipal pour la requête. Le mode stateless oblige le client à présenter son jeton à chaque appel protégé.
+JwtFilter intervient avant UsernamePasswordAuthenticationFilter. Il vérifie la signature et la date d’expiration, puis lit l’e-mail dans sub, l’identifiant dans employeeId et le rôle dans role. Un jeton sans expiration est refusé. Le filtre utilise JwtClaims comme principal de la requête. Le mode stateless oblige le client à présenter son jeton à chaque appel protégé.
 
 | Profil | Exemple autorisé | Exemple refusé |
 |---|---|---|
@@ -64,7 +64,7 @@ Les chemins de décision ont été simulés. Il reste à réaliser une exécutio
 
 ## 7. Démonstration
 
-Préparer une copie réunissant les branches de travail. Vérifier la disponibilité du service JWT avant de promettre une connexion en direct. Ne jamais projeter de mot de passe ni de jeton.
+Utiliser la branche integration/atlasrh-v3 et le profil demo sur une base dédiée. Ne jamais projeter de mot de passe ni de jeton.
 
 | Action | Résultat attendu |
 |---|---|
@@ -76,7 +76,7 @@ Préparer une copie réunissant les branches de travail. Vérifier la disponibil
 | Garder son identifiant et choisir une demande étrangère | 403 et statut inchangé |
 | Annuler sa demande en attente | 200 et ANNULEE |
 
-Si la signature manque, montrer les tests de PortalSecurityTest et le rapport local. Expliquer clairement la simulation. Ouvrir Jenkins sur le port 8090 et SonarQube sur le port 9000. Montrer uniquement les étapes réellement exécutées.
+Montrer le test de connexion de PortalSecurityTest et le rapport local. Ouvrir Jenkins sur le port 8090 et SonarQube sur le port 9000. Montrer uniquement les étapes réellement exécutées.
 
 ## 8. Questions possibles
 
@@ -105,12 +105,12 @@ Consulter target/surefire-reports et target/site/jacoco/index.html. Savoir retro
 
 ## 10. Résultats locaux du 24 décembre 2026
 
-Sur une copie de vérification réunissant les modifications des branches, Maven a exécuté 61 tests, dont 16 tests de PortalSecurityTest. Aucun échec, aucune erreur et aucun test ignoré.
+Sur la branche integration/atlasrh-v3, Maven a exécuté 68 tests, dont 16 tests de PortalSecurityTest. Aucun échec, aucune erreur et aucun test ignoré.
 
 | Mesure JaCoCo | Résultat |
 |---|---|
-| Lignes | 325 sur 357, soit 91,04 % |
-| Instructions | 1 804 sur 2 070, soit 87,15 % |
-| Branches | 91 sur 132, soit 68,94 % |
+| Lignes | 384/416 (92,31%) |
+| Instructions | 2006/2272 (88,29%) |
+| Branches | 115/156 (73,72%) |
 
 Les migrations ont été rejouées sur une base neuve puis sur une base avec un ancien salarié. Le profil demo a chargé trois comptes et les vérifications BCrypt ont réussi. Après redémarrage de PostgreSQL et de SonarQube, Jenkins a retrouvé le même serveur au statut UP. Cinq simulations locales ont vérifié les décisions du pipeline. Ces mesures ne constituent pas un résultat de Quality Gate.

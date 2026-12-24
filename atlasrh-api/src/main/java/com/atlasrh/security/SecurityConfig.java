@@ -1,6 +1,5 @@
 package com.atlasrh.security;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -20,13 +19,13 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorHandler errors,
-            @Value("${atlasrh.jwt.secret:}") String secret) throws Exception {
+            JwtService jwtService) throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(errors)
                         .accessDeniedHandler(errors))
-                .addFilterBefore(new JwtFilter(secret), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new JwtFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(POST, "/api/auth/login").permitAll()
                         .requestMatchers(GET, "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs",
@@ -51,7 +50,7 @@ public class SecurityConfig {
         Authentication auth = current.get();
         return new AuthorizationDecision(auth.getAuthorities().stream()
                 .anyMatch(role -> "ROLE_EMPLOYE".equals(role.getAuthority()))
-                && auth.getPrincipal() instanceof EmployeePrincipal principal
-                && Long.toString(principal.id()).equals(request.getVariables().get("employeeId")));
+                && auth.getPrincipal() instanceof JwtClaims principal
+                && Long.toString(principal.employeeId()).equals(request.getVariables().get("employeeId")));
     }
 }

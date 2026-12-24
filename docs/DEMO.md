@@ -17,6 +17,6 @@ Configurer DB_URL, DB_USERNAME et DB_PASSWORD pour la base de démonstration ava
 | manager@atlasrh.example | MANAGER |
 | employe@atlasrh.example | EMPLOYE rattaché au manager |
 
-La connexion nécessite le service de signature JWT de production.
+Configurer JWT_SECRET dans l’environnement privé du serveur avec une clé aléatoire forte de 32 caractères minimum. JWT_EXPIRATION_MS vaut 3 600 000 par défaut, soit une heure. Ne pas afficher la clé ni les jetons.
 
 Définir DB_PASSWORD dans l’environnement privé pour Docker Compose et Spring Boot. Pour une base existante, fournir sa valeur actuelle. Docker ne change pas le mot de passe d’un volume déjà initialisé. Pour le plugin Maven Liquibase, fournir le paramètre liquibase.password dans une configuration Maven privée. Aucun mot de passe par défaut dans les fichiers de cette branche.

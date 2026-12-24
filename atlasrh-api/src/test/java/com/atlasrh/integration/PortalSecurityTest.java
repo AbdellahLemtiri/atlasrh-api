@@ -4,9 +4,10 @@ import com.atlasrh.entity.enums.LeaveStatus;
 import com.atlasrh.entity.*;
 import com.atlasrh.security.JwtService;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import tools.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Encoders;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,7 +24,6 @@ import java.time.LocalDate;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -31,14 +31,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class PortalSecurityTest {
-    private static final SecretKey KEY = Jwts.SIG.HS256.key().build();
+    private static final String SECRET = java.util.UUID.randomUUID().toString();
+    private static final SecretKey KEY = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
-        registry.add("atlasrh.jwt.secret", () -> Encoders.BASE64.encode(KEY.getEncoded()));
+        registry.add("jwt.secret", () -> SECRET);
     }
 
-    @MockitoBean JwtService jwtService;
+    @Autowired JwtService jwtService;
+    @Autowired ObjectMapper mapper;
     @Autowired PasswordEncoder encoder;
     @Autowired MockMvc mvc;
     @Autowired EntityManager em;
@@ -65,7 +67,7 @@ class PortalSecurityTest {
     }
 
     String token(long id, String role) {
-        return "Bearer " + Jwts.builder().subject("sara@example.org").claim("id", id).claim("role", role)
+        return "Bearer " + Jwts.builder().subject("sara@example.org").claim("employeeId", id).claim("role", role)
                 .expiration(new Date(System.currentTimeMillis() + 60000)).signWith(KEY).compact();
     }
 
@@ -95,20 +97,21 @@ class PortalSecurityTest {
         Employee employee = em.find(Employee.class, owner);
         String password = java.util.UUID.randomUUID().toString();
         employee.setPasswordHash(encoder.encode(password));
-        String bearer = token(owner, employee.getRole().name());
-        when(jwtService.generateToken(employee)).thenReturn(bearer.substring(7));
-
-        mvc.perform(post("/api/auth/login").contentType("application/json")
+        em.flush();
+        em.clear();
+        var response = mvc.perform(post("/api/auth/login").contentType("application/json")
                         .content("""
                                 {"email":"sara@example.org","password":"%s"}
                                 """.formatted(password)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.type").value("Bearer"))
-                .andExpect(jsonPath("$.token").value(bearer.substring(7)))
+                .andExpect(jsonPath("$.token").isNotEmpty())
                 .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
                 .andExpect(cookie().doesNotExist("JSESSIONID"));
 
-        cancel(owner, bearer, 200, LeaveStatus.ANNULEE);
+        String token = mapper.readTree(response.andReturn().getResponse().getContentAsString()).get("token").asString();
+        assertEquals(owner, jwtService.validateToken(token).employeeId());
+        cancel(owner, "Bearer " + token, 200, LeaveStatus.ANNULEE);
         cancel(owner, null, 401, LeaveStatus.ANNULEE);
     }
 
@@ -164,12 +167,12 @@ class PortalSecurityTest {
 
     @Test void invalidSignatureAndExpirationAreRejected() throws Exception {
         for (String jwt : new String[] {
-                Jwts.builder().subject("sara@example.org").claim("id", owner).claim("role", "EMPLOYE")
+                Jwts.builder().subject("sara@example.org").claim("employeeId", owner).claim("role", "EMPLOYE")
                         .expiration(new Date(System.currentTimeMillis() + 60000))
                         .signWith(Jwts.SIG.HS256.key().build()).compact(),
-                Jwts.builder().subject("sara@example.org").claim("id", owner).claim("role", "EMPLOYE")
+                Jwts.builder().subject("sara@example.org").claim("employeeId", owner).claim("role", "EMPLOYE")
                         .expiration(new Date(0)).signWith(KEY).compact(),
-                Jwts.builder().subject("sara@example.org").claim("id", owner).claim("role", "EMPLOYE")
+                Jwts.builder().subject("sara@example.org").claim("employeeId", owner).claim("role", "EMPLOYE")
                         .signWith(KEY).compact()}) {
             cancel(owner, "Bearer " + jwt, 401, LeaveStatus.EN_ATTENTE);
         }
