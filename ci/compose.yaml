@@ -1,0 +1,25 @@
+name: atlasrh-ci
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8090:8080"
+    volumes:
+      - home:/var/jenkins_home
+  agent:
+    profiles: [build]
+    build: .
+    restart: unless-stopped
+    environment:
+      JENKINS_URL: http://jenkins:8080/
+      JENKINS_AGENT_NAME: atlasrh
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_SECRET: ${JENKINS_SECRET:-}
+      DOCKER_HOST: ${BUILDER_URL:-tcp://builder:2376}
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /certs
+    volumes:
+      - ${BUILDER_CERTS:-./certs}:/certs:ro
+volumes:
+  home:
