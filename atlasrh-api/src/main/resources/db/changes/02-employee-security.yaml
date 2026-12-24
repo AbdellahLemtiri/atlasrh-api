@@ -1,0 +1,17 @@
+databaseChangeLog:
+  - changeSet:
+      id: brf-8-account-columns
+      author: Ayoub Amine
+      changes:
+        - addColumn:
+            tableName: employees
+            columns:
+              - column:
+                  name: role
+                  type: VARCHAR(20)
+                  defaultValue: EMPLOYE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: password_hash
+                  type: VARCHAR(100)

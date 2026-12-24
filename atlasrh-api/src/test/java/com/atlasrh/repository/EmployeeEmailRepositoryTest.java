@@ -2,6 +2,8 @@ package com.atlasrh.repository;
 
 import com.atlasrh.entity.Department;
 import com.atlasrh.entity.Employee;
+import com.atlasrh.entity.enums.Role;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,7 +16,7 @@ import java.time.LocalDate;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
-class EmployeeEmailRepositoryIT {
+class EmployeeEmailRepositoryTest {
 
     @Autowired
     private TestEntityManager entityManager;
@@ -33,6 +35,8 @@ class EmployeeEmailRepositoryIT {
                 .lastName("Alami")
                 .email("sara.alami@example.com")
                 .position("Développeuse")
+                .role(Role.MANAGER)
+                .passwordHash(new BCryptPasswordEncoder().encode("test-only"))
                 .hireDate(LocalDate.of(2022, 5, 10))
                 .department(department)
                 .build());
@@ -45,6 +49,8 @@ class EmployeeEmailRepositoryIT {
         Employee found = employeeRepository.findByEmail(employee.getEmail()).orElseThrow();
 
         assertThat(found.getId()).isEqualTo(employee.getId());
+        assertThat(found.getRole()).isEqualTo(Role.MANAGER);
+        assertThat(new BCryptPasswordEncoder().matches("test-only", found.getPasswordHash())).isTrue();
         assertThat(found.getEmail()).isEqualTo(employee.getEmail());
     }
 

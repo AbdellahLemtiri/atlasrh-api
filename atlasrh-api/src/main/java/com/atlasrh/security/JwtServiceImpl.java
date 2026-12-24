@@ -92,13 +92,16 @@ public class JwtServiceImpl implements JwtService {
                 .parseSignedClaims(token)
                 .getPayload();
 
+        if (claims.getExpiration() == null) {
+            throw new JwtException("Expiration absente du jeton JWT");
+        }
         String email = claims.getSubject();
         if (email == null || email.isBlank()) {
             throw new JwtException("Sujet (e-mail) absent du jeton JWT");
         }
 
-        Number empIdNumber = claims.get(CLAIM_EMPLOYEE_ID, Number.class);
-        if (empIdNumber == null) {
+        Long employeeId = claims.get(CLAIM_EMPLOYEE_ID, Long.class);
+        if (employeeId == null || employeeId <= 0) {
             throw new JwtException("Identifiant employé absent du jeton JWT");
         }
 
@@ -114,7 +117,7 @@ public class JwtServiceImpl implements JwtService {
             throw new JwtException("Rôle invalide dans le jeton JWT");
         }
 
-        return new JwtClaims(empIdNumber.longValue(), email, role);
+        return new JwtClaims(employeeId, email, role);
     }
 
     @Override
