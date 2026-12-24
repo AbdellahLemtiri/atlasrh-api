@@ -7,18 +7,14 @@ import com.atlasrh.dto.request.LeaveRequestCreateDTO;
 import com.atlasrh.entity.LeaveType;
 import com.atlasrh.entity.enums.LeaveStatus;
 import com.atlasrh.repository.*;
-import com.atlasrh.security.JwtService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,15 +30,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc(addFilters = false)
 class AtlasRhIntegrationTest {
-
-    @TestConfiguration
-    static class FallbackJwtTestConfig {
-        @Bean
-        @ConditionalOnMissingBean(JwtService.class)
-        JwtService fallbackJwtService() {
-            return employee -> "test-jwt-token";
-        }
-    }
 
     @Autowired
     private MockMvc mockMvc;

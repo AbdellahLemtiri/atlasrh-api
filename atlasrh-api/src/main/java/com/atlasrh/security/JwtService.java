@@ -1,8 +1,19 @@
 package com.atlasrh.security;
 
 import com.atlasrh.entity.Employee;
+import com.atlasrh.entity.enums.Role;
 
-/** Contrat attendu de feature/jwt : jeton signé, à durée de validité limitée. */
 public interface JwtService {
+
     String generateToken(Employee employee);
+
+    JwtClaims validateToken(String token);
+
+    boolean isTokenValid(String token);
+
+    Long extractEmployeeId(String token);
+
+    String extractEmail(String token);
+
+    Role extractRole(String token);
 }
