@@ -7,6 +7,14 @@ services:
       - "127.0.0.1:8090:8080"
     volumes:
       - home:/var/jenkins_home
+  sonarqube:
+    profiles: [analysis]
+    image: sonarqube:community
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - sonar_data:/opt/sonarqube/data
+      - sonar_extensions:/opt/sonarqube/extensions
   agent:
     profiles: [build]
     build: .
@@ -23,3 +31,5 @@ services:
       - ${BUILDER_CERTS:-./certs}:/certs:ro
 volumes:
   home:
+  sonar_data:
+  sonar_extensions:
