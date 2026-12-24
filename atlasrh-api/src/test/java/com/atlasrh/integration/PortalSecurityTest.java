@@ -1,5 +1,6 @@
 package com.atlasrh.integration;
 
+import com.atlasrh.entity.enums.LeaveStatus;
 import com.atlasrh.entity.*;
 import com.atlasrh.security.JwtService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -18,6 +19,7 @@ import javax.crypto.SecretKey;
 import java.time.LocalDate;
 import java.util.Date;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -60,6 +62,52 @@ class PortalSecurityTest {
     String token(long id, String role) {
         return "Bearer " + Jwts.builder().subject("sara@example.org").claim("id", id).claim("role", role)
                 .expiration(new Date(System.currentTimeMillis() + 60000)).signWith(KEY).compact();
+    }
+
+    void cancel(long pathId, String auth, int expected, LeaveStatus after) throws Exception {
+        var call = patch("/api/employee/{id}/leave-requests/{request}/cancel", pathId, request);
+        if (auth != null) call.header("Authorization", auth);
+        var result = mvc.perform(call).andExpect(status().is(expected));
+        if (expected >= 400) result.andExpect(jsonPath("$.status").value(expected));
+        em.flush();
+        em.clear();
+        assertEquals(after, em.find(LeaveRequest.class, request).getStatus());
+    }
+
+    @Test void ownerCancels() throws Exception {
+        cancel(owner, token(owner, "EMPLOYE"), 200, LeaveStatus.ANNULEE);
+    }
+
+    @Test void otherEmployeeDenied() throws Exception {
+        cancel(owner + 1, token(owner + 1, "EMPLOYE"), 403, LeaveStatus.EN_ATTENTE);
+        cancel(owner, token(owner + 1, "EMPLOYE"), 403, LeaveStatus.EN_ATTENTE);
+    }
+
+    @Test void wrongRoleDenied() throws Exception {
+        cancel(owner, token(owner, "RH"), 403, LeaveStatus.EN_ATTENTE);
+    }
+
+    @Test void authenticationRequired() throws Exception {
+        cancel(owner, null, 401, LeaveStatus.EN_ATTENTE);
+        cancel(owner, "Bearer invalid", 401, LeaveStatus.EN_ATTENTE);
+    }
+
+    @Test void approvedLeaveCannotBeCancelled() throws Exception {
+        em.find(LeaveRequest.class, request).setStatus(LeaveStatus.APPROUVEE);
+        cancel(owner, token(owner, "EMPLOYE"), 409, LeaveStatus.APPROUVEE);
+    }
+
+    @Test void invalidSignatureAndExpirationAreRejected() throws Exception {
+        for (String jwt : new String[] {
+                Jwts.builder().subject("sara@example.org").claim("id", owner).claim("role", "EMPLOYE")
+                        .expiration(new Date(System.currentTimeMillis() + 60000))
+                        .signWith(Jwts.SIG.HS256.key().build()).compact(),
+                Jwts.builder().subject("sara@example.org").claim("id", owner).claim("role", "EMPLOYE")
+                        .expiration(new Date(0)).signWith(KEY).compact(),
+                Jwts.builder().subject("sara@example.org").claim("id", owner).claim("role", "EMPLOYE")
+                        .signWith(KEY).compact()}) {
+            cancel(owner, "Bearer " + jwt, 401, LeaveStatus.EN_ATTENTE);
+        }
     }
 
     @Test void loginIsPublicAndDoesNotCreateASession() throws Exception {
