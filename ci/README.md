@@ -1,7 +1,22 @@
-From ci run docker compose up -d jenkins. Open http://localhost:8090 and unlock privately using the initialAdminPassword file in the home volume. Set controller executors to zero. Install Git and Pipeline. Register a permanent inbound WebSocket node atlasrh with label atlasrh, one executor and root /home/jenkins/agent. Export JENKINS_SECRET privately, BUILDER_URL for a dedicated TLS Docker daemon and BUILDER_CERTS pointing outside Git to its readable client ca.pem, cert.pem and key.pem. Run docker compose --profile build up -d --build. Only allow trusted jobs on this node, which controls that builder. Remoting runs on Java 21. Set JAVA_HOME=/opt/jdk17 for builds.
+# Local Jenkins and SonarQube
 
-Create a Pipeline from SCM with the GitHub repository URL, branch and root Jenkinsfile. Use Jenkins SCM credentials if private. Check the console revision against GitHub. Run docker compose restart jenkins and confirm the job and node remain. Keep the home volume and back it up privately.
-For a new controller install workflow-aggregator, git, junit and sonar using Manage Jenkins > Plugins. Rebuild the agent with docker compose --profile build build agent after changing its Dockerfile.
-Install SonarQube Scanner for Jenkins and JUnit. Configure server atlasrh with a URL accessible from controller and agent and Secret Text sonar-token with analysis access. Set the project gate on atlasrh-api and webhook to http://jenkins:8080/sonarqube-webhook/ on a shared private network or equivalent reachable Jenkins URL with trailing slash. Verify a failing gate skips Docker. Add any future approved publication stage after Docker build.
+Run these commands from the ci directory. The web ports bind to loopback. The named volumes retain the controller and analysis data across restarts.
 
-For local evaluation run `docker compose --profile analysis up -d sonarqube` from ci. Visit http://localhost:9000 and finish initial setup privately. The embedded database is for local evaluation only. Use http://sonarqube:9000 as the Jenkins server URL for this Compose network. Configure the webhook above and store the project token only in Jenkins Credentials. Pipeline timeout, scanner errors and every non-OK gate result prevent the Docker stage. For a smoke test, run a passing revision, then assign a temporary failing gate on a disposable project and check the Docker stage is skipped.
+```sh
+docker compose --profile analysis up -d jenkins sonarqube
+docker compose --profile build build agent
+docker compose exec -T jenkins curl -fsS http://sonarqube:9000/api/system/status
+```
+
+## First launch
+
+1. Open http://localhost:8090 and complete the Jenkins setup wizard privately. The initial unlock file is /var/jenkins_home/secrets/initialAdminPassword inside the controller. Create an administrator account, set controller executors to zero and install workflow-aggregator, git, junit and sonar.
+2. Register a permanent inbound WebSocket agent named and labelled `atlasrh` with one executor and remote root `/home/jenkins/agent`. Supply JENKINS_SECRET privately in the Compose environment. The agent runs remoting on Java 21 and Maven builds on Java 17.
+3. Set BUILDER_URL to a dedicated TLS Docker daemon reachable from the agent. Set BUILDER_CERTS to a directory outside Git containing readable ca.pem, cert.pem and key.pem. Only trusted jobs should control this builder. Start the agent with `docker compose --profile build up -d agent`.
+4. Complete SonarQube setup at http://localhost:9000. The embedded database is for local evaluation only. Create project `atlasrh-api`, assign its Quality Gate and configure a webhook to `http://jenkins:8080/sonarqube-webhook/` including the trailing slash.
+5. Store the project analysis token as Jenkins Secret Text with ID `sonar-token`. Under Manage Jenkins → System configure the SonarQube server named `atlasrh` with URL `http://sonarqube:9000` and that credential.
+6. Create a Pipeline from SCM using the repository URL, approved branch and root Jenkinsfile. Use a Jenkins SCM credential if needed. Confirm the checkout revision in the build log.
+
+## Verification
+
+Check the JUnit results and SonarQube import of target/site/jacoco/jacoco.xml. A scanner error, a ten-minute webhook timeout or any non-OK gate must stop the build before Docker. Exercise both passing and failing gates on a disposable project before relying on enforcement. Back up the Jenkins home volume privately.

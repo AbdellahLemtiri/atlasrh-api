@@ -3,6 +3,7 @@ package com.atlasrh.integration;
 import com.atlasrh.entity.enums.LeaveStatus;
 import com.atlasrh.entity.*;
 import com.atlasrh.security.JwtService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.io.Encoders;
@@ -20,6 +21,7 @@ import java.time.LocalDate;
 import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -35,6 +37,7 @@ class PortalSecurityTest {
     }
 
     @MockitoBean JwtService jwtService;
+    @Autowired PasswordEncoder encoder;
     @Autowired MockMvc mvc;
     @Autowired EntityManager em;
     long owner;
@@ -72,6 +75,32 @@ class PortalSecurityTest {
         em.flush();
         em.clear();
         assertEquals(after, em.find(LeaveRequest.class, request).getStatus());
+    }
+
+    @Test void loginTokenAllowsCancellationOnlyOnAuthenticatedRequest() throws Exception {
+        Employee employee = em.find(Employee.class, owner);
+        String password = java.util.UUID.randomUUID().toString();
+        employee.setPasswordHash(encoder.encode(password));
+        String bearer = token(owner, employee.getRole().name());
+        when(jwtService.generateToken(employee)).thenReturn(bearer.substring(7));
+
+        mvc.perform(post("/api/auth/login").contentType("application/json")
+                        .content("""
+                                {"email":"sara@example.org","password":"%s"}
+                                """.formatted(password)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("Bearer"))
+                .andExpect(jsonPath("$.token").value(bearer.substring(7)))
+                .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
+                .andExpect(cookie().doesNotExist("JSESSIONID"));
+
+        cancel(owner, bearer, 200, LeaveStatus.ANNULEE);
+        cancel(owner, null, 401, LeaveStatus.ANNULEE);
+    }
+
+    @Test void invalidIdentityClaimsAreRejected() throws Exception {
+        cancel(owner, token(0, "EMPLOYE"), 401, LeaveStatus.EN_ATTENTE);
+        cancel(owner, token(owner, "UNKNOWN"), 401, LeaveStatus.EN_ATTENTE);
     }
 
     @Test void ownerCancels() throws Exception {
