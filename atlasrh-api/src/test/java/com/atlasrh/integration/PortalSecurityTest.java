@@ -103,6 +103,28 @@ class PortalSecurityTest {
         cancel(owner, token(owner, "UNKNOWN"), 401, LeaveStatus.EN_ATTENTE);
     }
 
+    @Test void swaggerDescribesBearerAuthenticationAndPublicLogin() throws Exception {
+        mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"))
+                .andExpect(jsonPath("$.security[0].bearerAuth").isArray())
+                .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").isEmpty());
+    }
+
+    @Test void wrongPasswordDoesNotRevealCredentials() throws Exception {
+        em.find(Employee.class, owner).setPasswordHash(encoder.encode(java.util.UUID.randomUUID().toString()));
+        mvc.perform(post("/api/auth/login").contentType("application/json")
+                        .content("""
+                                {"email":"sara@example.org","password":"invalid"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.token").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.password").doesNotHaveJsonPath());
+    }
+
     @Test void ownerCancels() throws Exception {
         cancel(owner, token(owner, "EMPLOYE"), 200, LeaveStatus.ANNULEE);
     }
