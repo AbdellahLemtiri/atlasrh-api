@@ -14,6 +14,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.http.MediaType;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.SecretKey;
@@ -67,11 +69,23 @@ class PortalSecurityTest {
                 .expiration(new Date(System.currentTimeMillis() + 60000)).signWith(KEY).compact();
     }
 
+    private ResultMatcher securityError(int code) {
+        return result -> {
+            status().is(code).match(result);
+            content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON).match(result);
+            jsonPath("$.status").value(code).match(result);
+            jsonPath("$.timestamp").isString().match(result);
+            jsonPath("$.message").isNotEmpty().match(result);
+            jsonPath("$.passwordHash").doesNotHaveJsonPath().match(result);
+            jsonPath("$.token").doesNotHaveJsonPath().match(result);
+        };
+    }
+
     void cancel(long pathId, String auth, int expected, LeaveStatus after) throws Exception {
         var call = patch("/api/employee/{id}/leave-requests/{request}/cancel", pathId, request);
         if (auth != null) call.header("Authorization", auth);
         var result = mvc.perform(call).andExpect(status().is(expected));
-        if (expected >= 400) result.andExpect(jsonPath("$.status").value(expected));
+        if (expected == 401 || expected == 403) result.andExpect(securityError(expected));
         em.flush();
         em.clear();
         assertEquals(after, em.find(LeaveRequest.class, request).getStatus());
@@ -144,7 +158,7 @@ class PortalSecurityTest {
                         .content("""
                                 {"email":"unknown@example.org","password":"invalid"}
                                 """))
-                .andExpect(status().isUnauthorized())
+                .andExpect(securityError(401))
                 .andExpect(jsonPath("$.message").exists())
                 .andExpect(cookie().doesNotExist("JSESSIONID"));
     }
@@ -153,14 +167,14 @@ class PortalSecurityTest {
         mvc.perform(get("/api/departments").header("Authorization", token(owner, "RH")))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/departments").header("Authorization", token(owner, "MANAGER")))
-                .andExpect(status().isForbidden());
+                .andExpect(securityError(403));
         mvc.perform(get("/api/manager/pending-requests").header("Authorization", token(owner, "MANAGER")))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/employee/{id}/seniority", owner).header("Authorization", token(owner, "EMPLOYE")))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/unconfigured").header("Authorization", token(owner, "RH")))
-                .andExpect(status().isForbidden());
-        mvc.perform(get("/api/departments")).andExpect(status().isUnauthorized());
+                .andExpect(securityError(403));
+        mvc.perform(get("/api/departments")).andExpect(securityError(401));
     }
 
     @Test void personalRequestsStayPrivate() throws Exception {
@@ -170,8 +184,8 @@ class PortalSecurityTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(request));
         mvc.perform(get(url, owner).param("status", "ANNULEE").header("Authorization", employee))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
-        mvc.perform(get(url, owner + 1).header("Authorization", employee)).andExpect(status().isForbidden());
-        mvc.perform(post(url, owner + 1).header("Authorization", employee)).andExpect(status().isForbidden());
+        mvc.perform(get(url, owner + 1).header("Authorization", employee)).andExpect(securityError(403));
+        mvc.perform(post(url, owner + 1).header("Authorization", employee)).andExpect(securityError(403));
     }
 
     @Test void hrCanReadEmployeesWithoutCredentials() throws Exception {
@@ -183,7 +197,7 @@ class PortalSecurityTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(owner));
         mvc.perform(get("/api/employees").header("Authorization", hr)).andExpect(status().isOk());
         mvc.perform(get("/api/employees/{id}", owner).header("Authorization", token(owner, "EMPLOYE")))
-                .andExpect(status().isForbidden());
+                .andExpect(securityError(403));
     }
 
     @Test void hrManagesContracts() throws Exception {
@@ -198,7 +212,7 @@ class PortalSecurityTest {
         Long id = em.createQuery("select c.id from Contract c where c.employee.id = :owner", Long.class)
                 .setParameter("owner", owner).getSingleResult();
         mvc.perform(patch("/api/contracts/{id}/terminate", id).header("Authorization", token(owner, "MANAGER")))
-                .andExpect(status().isForbidden());
+                .andExpect(securityError(403));
         mvc.perform(patch("/api/contracts/{id}/terminate", id).header("Authorization", hr))
                 .andExpect(status().isOk());
     }
@@ -209,7 +223,7 @@ class PortalSecurityTest {
         String url = "/api/departments/{id}";
         String hr = token(owner, "RH");
         mvc.perform(delete(url, department.getId()).header("Authorization", token(owner, "MANAGER")))
-                .andExpect(status().isForbidden());
+                .andExpect(securityError(403));
         mvc.perform(put(url, department.getId()).header("Authorization", hr)
                         .contentType("application/json").content("{\"name\":\"Updated\"}"))
                 .andExpect(status().isOk());

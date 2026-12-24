@@ -1,6 +1,5 @@
 package com.atlasrh.security;
 
-import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -11,8 +10,6 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.core.Authentication;
 
-import java.io.IOException;
-import java.time.LocalDateTime;
 import java.util.function.Supplier;
 
 import static org.springframework.http.HttpMethod.*;
@@ -22,13 +19,13 @@ public class SecurityConfig {
     private static final String PORTAL = "/api/employee/{employeeId}";
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http,
+    SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorHandler errors,
             @Value("${atlasrh.jwt.secret:}") String secret) throws Exception {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(e -> e
-                        .authenticationEntryPoint((req, res, ex) -> error(res, 401, "Authentication required"))
-                        .accessDeniedHandler((req, res, ex) -> error(res, 403, "Access denied")))
+                        .authenticationEntryPoint(errors)
+                        .accessDeniedHandler(errors))
                 .addFilterBefore(new JwtFilter(secret), UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers(POST, "/api/auth/login").permitAll()
@@ -56,12 +53,5 @@ public class SecurityConfig {
                 .anyMatch(role -> "ROLE_EMPLOYE".equals(role.getAuthority()))
                 && auth.getPrincipal() instanceof EmployeePrincipal principal
                 && Long.toString(principal.id()).equals(request.getVariables().get("employeeId")));
-    }
-
-    private void error(HttpServletResponse response, int status, String message) throws IOException {
-        response.setStatus(status);
-        response.setContentType("application/json");
-        response.getWriter().printf("{\"timestamp\":\"%s\",\"status\":%d,\"message\":\"%s\"}",
-                LocalDateTime.now(), status, message);
     }
 }
