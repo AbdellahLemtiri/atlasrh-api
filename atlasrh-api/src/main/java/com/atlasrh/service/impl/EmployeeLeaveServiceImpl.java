@@ -1,5 +1,6 @@
 package com.atlasrh.service.impl;
 
+import org.springframework.security.access.AccessDeniedException;
 import com.atlasrh.dto.request.LeaveRequestCreateDTO;
 import com.atlasrh.dto.response.EmployeeSeniorityResponseDTO;
 import com.atlasrh.dto.response.LeaveBalanceResponseDTO;
@@ -90,7 +91,7 @@ public class EmployeeLeaveServiceImpl implements EmployeeLeaveService {
         LeaveRequest request = leaveRequestRepository.findById(requestId).orElseThrow(() -> new ResourceNotFoundException("Demande de congé introuvable avec l'id : " + requestId));
 
         if (!request.getEmployee().getId().equals(employeeId)) {
-            throw new BusinessException("Vous n'êtes pas autorisé à annuler cette demande");
+            throw new AccessDeniedException("Vous n'êtes pas autorisé à annuler cette demande");
         }
 
         if (request.getStatus() != LeaveStatus.EN_ATTENTE) {
