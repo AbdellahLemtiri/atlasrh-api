@@ -1,0 +1,146 @@
+package com.atlasrh.integration;
+
+import com.atlasrh.entity.*;
+import com.atlasrh.security.JwtService;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.io.Encoders;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.test.context.*;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
+
+import javax.crypto.SecretKey;
+import java.time.LocalDate;
+import java.util.Date;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class PortalSecurityTest {
+    private static final SecretKey KEY = Jwts.SIG.HS256.key().build();
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("atlasrh.jwt.secret", () -> Encoders.BASE64.encode(KEY.getEncoded()));
+    }
+
+    @MockitoBean JwtService jwtService;
+    @Autowired MockMvc mvc;
+    @Autowired EntityManager em;
+    long owner;
+    long request;
+
+    @BeforeEach
+    void prepareLeave() {
+        Department department = Department.builder().name("Testing").build();
+        em.persist(department);
+        Employee employee = Employee.builder().firstName("Sara").lastName("Test").position("Dev")
+                .matricule("SEC1").email("sara@example.org").hireDate(LocalDate.now())
+                .department(department).build();
+        em.persist(employee);
+        owner = employee.getId();
+        LeaveType type = LeaveType.builder().name("Personal").defaultDaysPerYear(10).build();
+        em.persist(type);
+        LeaveRequest leave = LeaveRequest.builder().employee(employee).leaveType(type)
+                .startDate(LocalDate.now()).endDate(LocalDate.now()).businessDaysCount(1).reason("Test").build();
+        em.persist(leave);
+        request = leave.getId();
+        em.flush();
+        em.clear();
+    }
+
+    String token(long id, String role) {
+        return "Bearer " + Jwts.builder().subject("sara@example.org").claim("id", id).claim("role", role)
+                .expiration(new Date(System.currentTimeMillis() + 60000)).signWith(KEY).compact();
+    }
+
+    @Test void loginIsPublicAndDoesNotCreateASession() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType("application/json")
+                        .content("""
+                                {"email":"unknown@example.org","password":"invalid"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").exists())
+                .andExpect(cookie().doesNotExist("JSESSIONID"));
+    }
+
+    @Test void roleAndDefaultRules() throws Exception {
+        mvc.perform(get("/api/departments").header("Authorization", token(owner, "RH")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/departments").header("Authorization", token(owner, "MANAGER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/manager/pending-requests").header("Authorization", token(owner, "MANAGER")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/employee/{id}/seniority", owner).header("Authorization", token(owner, "EMPLOYE")))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/unconfigured").header("Authorization", token(owner, "RH")))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/departments")).andExpect(status().isUnauthorized());
+    }
+
+    @Test void personalRequestsStayPrivate() throws Exception {
+        String url = "/api/employee/{id}/leave-requests";
+        String employee = token(owner, "EMPLOYE");
+        mvc.perform(get(url, owner).header("Authorization", employee))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(request));
+        mvc.perform(get(url, owner).param("status", "ANNULEE").header("Authorization", employee))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get(url, owner + 1).header("Authorization", employee)).andExpect(status().isForbidden());
+        mvc.perform(post(url, owner + 1).header("Authorization", employee)).andExpect(status().isForbidden());
+    }
+
+    @Test void hrCanReadEmployeesWithoutCredentials() throws Exception {
+        String hr = token(owner, "RH");
+        mvc.perform(get("/api/employees/{id}", owner).header("Authorization", hr))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.passwordHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.password").doesNotHaveJsonPath());
+        mvc.perform(get("/api/employees").param("search", "Sara").header("Authorization", hr))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(owner));
+        mvc.perform(get("/api/employees").header("Authorization", hr)).andExpect(status().isOk());
+        mvc.perform(get("/api/employees/{id}", owner).header("Authorization", token(owner, "EMPLOYE")))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test void hrManagesContracts() throws Exception {
+        String hr = token(owner, "RH");
+        String body = """
+                {"employeeId":%d,"type":"CDI","startDate":"2025-01-01","grossSalary":7000}
+                """.formatted(owner);
+        mvc.perform(post("/api/contracts").header("Authorization", hr).contentType("application/json").content(body))
+                .andExpect(status().isCreated());
+        mvc.perform(get("/api/contracts/employee/{id}", owner).header("Authorization", hr))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].type").value("CDI"));
+        Long id = em.createQuery("select c.id from Contract c where c.employee.id = :owner", Long.class)
+                .setParameter("owner", owner).getSingleResult();
+        mvc.perform(patch("/api/contracts/{id}/terminate", id).header("Authorization", token(owner, "MANAGER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch("/api/contracts/{id}/terminate", id).header("Authorization", hr))
+                .andExpect(status().isOk());
+    }
+
+    @Test void onlyHrCanChangeDepartments() throws Exception {
+        Department department = Department.builder().name("Temporary").build();
+        em.persist(department);
+        String url = "/api/departments/{id}";
+        String hr = token(owner, "RH");
+        mvc.perform(delete(url, department.getId()).header("Authorization", token(owner, "MANAGER")))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url, department.getId()).header("Authorization", hr)
+                        .contentType("application/json").content("{\"name\":\"Updated\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(url, department.getId()).header("Authorization", hr))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Updated"));
+        mvc.perform(delete(url, department.getId()).header("Authorization", hr))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(url, department.getId()).header("Authorization", hr))
+                .andExpect(status().isNotFound());
+    }
+}
