@@ -18,6 +18,8 @@ public interface EmployeeMapper {
     @Mapping(target = "subordinates", ignore = true)
     @Mapping(target = "contracts", ignore = true)
     @Mapping(target = "leaveRequests", ignore = true)
+    @Mapping(target = "role", ignore = true)
+    @Mapping(target = "passwordHash", ignore = true)
     Employee toEntity(EmployeeRequestDTO dto);
 
     @Mapping(source = "department.id", target = "departmentId")
@@ -31,5 +33,10 @@ public interface EmployeeMapper {
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "department", ignore = true)
     @Mapping(target = "manager", ignore = true)
+    @Mapping(target = "role", ignore = true)
+    @Mapping(target = "passwordHash", ignore = true)
+    @Mapping(target = "subordinates", ignore = true)
+    @Mapping(target = "contracts", ignore = true)
+    @Mapping(target = "leaveRequests", ignore = true)
     void updateEntityFromDTO(EmployeeRequestDTO dto, @MappingTarget Employee entity);
 }
