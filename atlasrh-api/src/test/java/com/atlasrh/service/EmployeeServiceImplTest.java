@@ -18,6 +18,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -39,6 +40,9 @@ public class EmployeeServiceImplTest {
 
     @Mock
     private EmployeeMapper employeeMapper;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @InjectMocks
     private EmployeeServiceImpl employeeService;
@@ -99,6 +103,20 @@ public class EmployeeServiceImplTest {
         verify(employeeRepository, times(1)).save(employee);
 
 
+    }
+
+    @Test
+    @DisplayName("Devrait hacher le mot de passe avant la sauvegarde")
+    void shouldHashPasswordBeforeSaving() {
+        requestDTO.setPassword("mot-de-passe-test");
+        when(departmentRepository.findById(1L)).thenReturn(Optional.of(department));
+        when(employeeMapper.toEntity(requestDTO)).thenReturn(employee);
+        when(passwordEncoder.encode("mot-de-passe-test")).thenReturn("hash-bcrypt");
+        when(employeeRepository.save(employee)).thenReturn(employee);
+
+        employeeService.createEmployee(requestDTO);
+
+        assertThat(employee.getPasswordHash()).isEqualTo("hash-bcrypt");
     }
 
     @Test

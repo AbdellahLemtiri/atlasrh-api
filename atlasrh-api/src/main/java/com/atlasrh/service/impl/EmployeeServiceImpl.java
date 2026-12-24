@@ -13,9 +13,11 @@ import com.atlasrh.service.EmployeeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @Service
@@ -27,6 +29,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
     private final EmployeeMapper employeeMapper;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public EmployeeResponseDTO createEmployee(EmployeeRequestDTO dto) {
@@ -41,6 +44,13 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         Employee employee = employeeMapper.toEntity(dto);
         employee.setDepartment(department);
+
+        if (dto.getRole() != null) {
+            employee.setRole(dto.getRole());
+        }
+        if (dto.getPassword() != null) {
+            employee.setPasswordHash(hash(dto.getPassword()));
+        }
 
         if (dto.getManagerId() != null) {
             Employee manager = employeeRepository.findById(dto.getManagerId()).orElseThrow(() -> new ResourceNotFoundException("Manager introuvable avec l'id: " + dto.getManagerId()));
@@ -113,5 +123,13 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
         List<Employee> team = employeeRepository.findByManagerId(managerId);
         return employeeMapper.toResponseDTOList(team);
+    }
+
+    // BCrypt n'accepte que 72 octets : un caractère accentué en occupe plusieurs
+    private String hash(String password) {
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new BusinessException("Le mot de passe est trop long");
+        }
+        return passwordEncoder.encode(password);
     }
 }
