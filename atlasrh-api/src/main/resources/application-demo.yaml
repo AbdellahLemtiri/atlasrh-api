@@ -1,0 +1,8 @@
+spring:
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-demo.yaml
+    contexts: demo
+    parameters:
+      demoRhHash: ${DEMO_RH_HASH}
+      demoManagerHash: ${DEMO_MANAGER_HASH}
+      demoEmployeeHash: ${DEMO_EMPLOYEE_HASH}
